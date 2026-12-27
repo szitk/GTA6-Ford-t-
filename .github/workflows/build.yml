@@ -108,8 +108,8 @@ jobs:
                   applicationId = "com.example.gta6translator"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 6
-                  versionName = "1.5"
+                  versionCode = 7
+                  versionName = "1.6"
               }
 
               buildTypes {
@@ -606,7 +606,8 @@ jobs:
                           for (i in 0 until panel.childCount) {
                               val v = panel.getChildAt(i)
                               if (v is Switch) {
-                                  edit.putBoolean(v.tag as String, v.isChecked)
+                                  val key = v.tag as? String
+                                  if (key != null) edit.putBoolean(key, v.isChecked)
                               }
                           }
                           fun saveSeekFromTag(tag: String, min: Int, key: String) {
@@ -631,7 +632,7 @@ jobs:
                           for (i in 0 until panel.childCount) {
                               val v = panel.getChildAt(i)
                               if (v is SeekBar) {
-                                  when (v.tag) {
+                                  when (v.tag as? String) {
                                       "roiTopPct" -> top = v.progress / 100f
                                       "roiBottomPct" -> bottom = v.progress / 100f
                                       "roiLeftPct" -> left = v.progress / 100f
@@ -696,42 +697,40 @@ jobs:
                           isProcessing = true
                           lastAnalyzeTime = now
 
-                          var rawBitmap: Bitmap? = null
-                          var rotatedBitmap: Bitmap? = null
-                          var croppedBitmap: Bitmap? = null
-                          var enhancedBitmap: Bitmap? = null
-
                           try {
-                              rawBitmap = Bitmap.createBitmap(
+                              val raw = Bitmap.createBitmap(
                                   imageProxy.width,
                                   imageProxy.height,
                                   Bitmap.Config.ARGB_8888
                               )
                               imageProxy.planes[0].buffer.rewind()
-                              rawBitmap.copyPixelsFromBuffer(imageProxy.planes[0].buffer)
+                              raw.copyPixelsFromBuffer(imageProxy.planes[0].buffer)
 
-                              rotatedBitmap = rotateBitmap(rawBitmap, imageProxy.imageInfo.rotationDegrees)
+                              val rotated = rotateBitmap(raw, imageProxy.imageInfo.rotationDegrees)
 
                               val useDiff = prefBool("frameDiff", true)
-                              if (useDiff && !isSignificantChange(rotatedBitmap) && now - lastForcedScan < 1200) {
+                              if (useDiff && !isSignificantChange(rotated) && now - lastForcedScan < 1200) {
                                   isProcessing = false
                                   imageProxy.close()
-                                  safeRecycle(enhancedBitmap)
-                                  safeRecycle(croppedBitmap)
-                                  if (rotatedBitmap !== rawBitmap) safeRecycle(rotatedBitmap)
-                                  safeRecycle(rawBitmap)
+                                  if (rotated !== raw) safeRecycle(rotated)
+                                  safeRecycle(raw)
                                   return@setAnalyzer
                               }
                               lastForcedScan = now
 
-                              croppedBitmap = if (prefBool("fullScreen", true)) {
-                                  rotatedBitmap
+                              val cropped = if (prefBool("fullScreen", true)) {
+                                  rotated
                               } else {
-                                  cropToRoi(rotatedBitmap)
+                                  cropToRoi(rotated)
                               }
 
-                              enhancedBitmap = enhanceForOcr(croppedBitmap)
-                              val image = InputImage.fromBitmap(enhancedBitmap, 0)
+                              val enhanced = if (prefInt("contrast", 1) == 0) {
+                                  cropped
+                              } else {
+                                  enhanceForOcr(cropped)
+                              }
+
+                              val image = InputImage.fromBitmap(enhanced, 0)
 
                               textRecognizer.process(image)
                                   .addOnSuccessListener { result ->
@@ -743,18 +742,14 @@ jobs:
                                   .addOnCompleteListener {
                                       isProcessing = false
                                       imageProxy.close()
-                                      safeRecycle(enhancedBitmap)
-                                      if (croppedBitmap !== rotatedBitmap) safeRecycle(croppedBitmap)
-                                      if (rotatedBitmap !== rawBitmap) safeRecycle(rotatedBitmap)
-                                      safeRecycle(rawBitmap)
+                                      if (enhanced !== cropped) safeRecycle(enhanced)
+                                      if (cropped !== rotated) safeRecycle(cropped)
+                                      if (rotated !== raw) safeRecycle(rotated)
+                                      safeRecycle(raw)
                                   }
                           } catch (e: Exception) {
                               isProcessing = false
                               imageProxy.close()
-                              safeRecycle(enhancedBitmap)
-                              if (croppedBitmap !== rotatedBitmap) safeRecycle(croppedBitmap)
-                              if (rotatedBitmap !== rawBitmap) safeRecycle(rotatedBitmap)
-                              safeRecycle(rawBitmap)
                           }
                       }
 
@@ -778,7 +773,7 @@ jobs:
                   val small = Bitmap.createScaledBitmap(src, 32, 18, true)
                   val pixels = IntArray(32 * 18)
                   small.getPixels(pixels, 0, 32, 0, 0, 32, 18)
-                  safeRecycle(small)
+                  if (small !== src) safeRecycle(small)
 
                   val sample = IntArray(pixels.size) { i ->
                       val c = pixels[i]
@@ -849,7 +844,7 @@ jobs:
                       for (line in block.lines) {
                           val text = line.text.trim()
                           if (text.isEmpty()) continue
-                          val conf = line.confidence ?: 1f
+                          val conf: Float = line.confidence ?: 1f
                           if (conf < 0.35f) continue
                           val rect = line.boundingBox ?: continue
 
@@ -868,7 +863,6 @@ jobs:
 
                   ocrLines.sortWith(compareBy<OcrLine> { it.rect.top }.thenBy { it.rect.left })
 
-                  // Sortoresek osszefuzese
                   val merged = mutableListOf<OcrLine>()
                   val nameStartRegex = Regex("^[A-ZÁÉÍÓÖŐÚÜŰ][A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű ._-]{1,15}\\s*:")
                   for (cur in ocrLines) {
