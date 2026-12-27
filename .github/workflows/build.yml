@@ -108,8 +108,8 @@ jobs:
                   applicationId = "com.example.gta6translator"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 7
-                  versionName = "1.6"
+                  versionCode = 8
+                  versionName = "1.7"
               }
 
               buildTypes {
@@ -589,7 +589,10 @@ jobs:
                   addSeek("Ismétlés tiltása", "cooldownMs", 0, 15000, 5000, " ms")
                   addSeek("Beszédsebesség", "ttsRateX100", 80, 200, 115, " /100")
 
-                  val roiTitle = TextView(this).apply { text = "Sáv (ha nem teljes kép):", textSize = 13f }
+                  val roiTitle = TextView(this).apply {
+                      text = "Sáv (ha nem teljes kép):"
+                      textSize = 13f
+                  }
                   panel.addView(roiTitle)
                   addSeek("Felső", "roiTopPct", 0, 100, 0, "%")
                   addSeek("Alsó", "roiBottomPct", 0, 100, 100, "%")
@@ -844,7 +847,13 @@ jobs:
                       for (line in block.lines) {
                           val text = line.text.trim()
                           if (text.isEmpty()) continue
-                          val conf: Float = line.confidence ?: 1f
+
+                          val elemConfs = mutableListOf<Float>()
+                          for (el in line.elements) {
+                              val c = el.confidence
+                              if (c != null) elemConfs.add(c)
+                          }
+                          val conf: Float = if (elemConfs.isEmpty()) 1f else elemConfs.average().toFloat()
                           if (conf < 0.35f) continue
                           val rect = line.boundingBox ?: continue
 
