@@ -108,8 +108,8 @@ jobs:
                   applicationId = "com.example.gta6translator"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = 2
+                  versionName = "1.1"
               }
 
               buildTypes {
@@ -179,7 +179,9 @@ jobs:
           import android.Manifest
           import android.content.pm.PackageManager
           import android.os.Bundle
+          import android.os.SystemClock
           import android.speech.tts.TextToSpeech
+          import android.util.Size
           import android.view.Gravity
           import android.widget.LinearLayout
           import android.widget.TextView
@@ -197,8 +199,11 @@ jobs:
           import com.google.mlkit.nl.translate.TranslatorOptions
           import com.google.mlkit.vision.common.InputImage
           import com.google.mlkit.vision.text.TextRecognition
+          import com.google.mlkit.vision.text.TextRecognizer
           import com.google.mlkit.vision.text.latin.TextRecognizerOptions
           import java.util.Locale
+          import java.util.concurrent.ExecutorService
+          import java.util.concurrent.Executors
 
           class MainActivity : AppCompatActivity() {
 
@@ -206,9 +211,17 @@ jobs:
               private lateinit var output: TextView
               private lateinit var tts: TextToSpeech
               private lateinit var translator: Translator
+              private lateinit var textRecognizer: TextRecognizer
+              private lateinit var cameraExecutor: ExecutorService
 
-              private var lastText = ""
-              private var lastTime = 0L
+              private var isTtsReady = false
+              private var isProcessing = false
+              private var lastAnalyzeTime = 0L
+              private var lastTranslateTime = 0L
+
+              private var lastCandidate = ""
+              private var candidateCount = 0
+              private var lastTranslatedText = ""
 
               private val permissionLauncher =
                   registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -234,6 +247,9 @@ jobs:
                   root.addView(output, LinearLayout.LayoutParams(-1, -2))
                   setContentView(root)
 
+                  cameraExecutor = Executors.newSingleThreadExecutor()
+                  textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
                   translator = Translation.getClient(
                       TranslatorOptions.Builder()
                           .setSourceLanguage(TranslateLanguage.ENGLISH)
@@ -245,6 +261,7 @@ jobs:
                   tts = TextToSpeech(this) { status ->
                       if (status == TextToSpeech.SUCCESS) {
                           tts.language = Locale("hu", "HU")
+                          isTtsReady = true
                       }
                   }
 
@@ -273,28 +290,41 @@ jobs:
                       }
 
                       val analysis = ImageAnalysis.Builder()
+                          .setTargetResolution(Size(1280, 720))
                           .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                           .build()
 
-                      analysis.setAnalyzer(ContextCompat.getMainExecutor(this)) { imageProxy ->
+                      analysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                          val now = SystemClock.elapsedRealtime()
+
+                          if (isProcessing || now - lastAnalyzeTime < 600) {
+                              imageProxy.close()
+                              return@setAnalyzer
+                          }
+
                           val mediaImage = imageProxy.image
                           if (mediaImage == null) {
                               imageProxy.close()
                               return@setAnalyzer
                           }
 
+                          isProcessing = true
+                          lastAnalyzeTime = now
+
                           val image = InputImage.fromMediaImage(
                               mediaImage,
                               imageProxy.imageInfo.rotationDegrees
                           )
 
-                          TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                              .process(image)
+                          textRecognizer.process(image)
                               .addOnSuccessListener { result ->
-                                  val text = result.text.trim()
-                                  if (text.length >= 3) handleText(text)
+                                  val normalized = normalize(result.text)
+                                  if (normalized.length >= 3) {
+                                      handleText(normalized)
+                                  }
                               }
                               .addOnCompleteListener {
+                                  isProcessing = false
                                   imageProxy.close()
                               }
                       }
@@ -309,29 +339,57 @@ jobs:
                   }, ContextCompat.getMainExecutor(this))
               }
 
+              private fun normalize(text: String): String {
+                  return text.replace(Regex("\\s+"), " ").trim()
+              }
+
               private fun handleText(text: String) {
-                  val now = System.currentTimeMillis()
-                  if (text == lastText && now - lastTime < 2500) return
+                  if (text.equals(lastCandidate, ignoreCase = true)) {
+                      candidateCount++
+                  } else {
+                      lastCandidate = text
+                      candidateCount = 1
+                  }
 
-                  lastText = text
-                  lastTime = now
+                  // Legalabb 2 egymast koveto azonos olvasas kell a stabilitashoz
+                  if (candidateCount < 2) return
+                  if (text.equals(lastTranslatedText, ignoreCase = true)) return
 
-                  output.text = "EN: $text"
+                  val now = SystemClock.elapsedRealtime()
+                  if (now - lastTranslateTime < 3000) return
+
+                  lastTranslateTime = now
+                  lastTranslatedText = text
+
+                  runOnUiThread {
+                      output.text = "EN: $text"
+                  }
 
                   translator.translate(text)
                       .addOnSuccessListener { translated ->
-                          output.text = "EN: $text\nHU: $translated"
-                          tts.speak(translated, TextToSpeech.QUEUE_FLUSH, null, "gta6-hu")
+                          runOnUiThread {
+                              output.text = "EN: $text\nHU: $translated"
+                              if (isTtsReady) {
+                                  tts.speak(translated, TextToSpeech.QUEUE_FLUSH, null, "gta6-hu")
+                              }
+                          }
                       }
                       .addOnFailureListener {
-                          output.text = "Forditasi hiba: ${it.message}"
+                          runOnUiThread {
+                              output.text = "Forditasi hiba: ${it.message}"
+                          }
                       }
               }
 
               override fun onDestroy() {
                   super.onDestroy()
-                  tts.shutdown()
+                  cameraExecutor.shutdown()
+                  textRecognizer.close()
                   translator.close()
+                  if (::tts.isInitialized) {
+                      tts.stop()
+                      tts.shutdown()
+                  }
               }
           }
           ENDOFFILE
