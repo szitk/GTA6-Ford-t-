@@ -1,1121 +1,377 @@
-name: Build GTA6 Translator APK
+name: APK keszites
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build-apk.yml']
 
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.10.2'
 
-      - name: Setup Android SDK (preinstalled)
+      - name: Projekt letrehozasa
         run: |
-          set -e
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p app/src/main/java/hu/felirat/olvaso
 
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager 2>/dev/null | head -n 1)
-          fi
-
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null || true
-            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
-            echo "$(dirname "$SDKMANAGER")" >> $GITHUB_PATH
-          fi
-
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-
-      - name: Generate project files
-        run: |
-          set -e
-          mkdir -p app/src/main/java/com/example/gta6translator
-          mkdir -p app/src/main/res/values
-
-          cat << 'ENDOFFILE' > .gitignore
-          .gradle/
-          build/
-          app/build/
-          local.properties
-          *.iml
-          .idea/
-          ENDOFFILE
-
-          cat << 'ENDOFFILE' > settings.gradle.kts
-          import org.gradle.api.initialization.resolve.RepositoriesMode
-
+          cat > settings.gradle <<'EOF'
           pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
           }
           dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
+              repositories { google(); mavenCentral() }
           }
-          rootProject.name = "GTA6Translator"
-          include(":app")
-          ENDOFFILE
+          rootProject.name = 'FeliratOlvaso'
+          include ':app'
+          EOF
 
-          cat << 'ENDOFFILE' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.5.2" apply false
-              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
-          }
-          ENDOFFILE
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' apply false }
+          EOF
 
-          cat << 'ENDOFFILE' > gradle.properties
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          cat > gradle.properties <<'EOF'
           android.useAndroidX=true
-          kotlin.code.style=official
-          android.nonTransitiveRClass=true
-          ENDOFFILE
+          org.gradle.jvmargs=-Xmx2g
+          EOF
 
-          cat << 'ENDOFFILE' > app/build.gradle.kts
-          plugins {
-              id("com.android.application")
-              id("org.jetbrains.kotlin.android")
-          }
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
 
           android {
-              namespace = "com.example.gta6translator"
-              compileSdk = 34
-
+              namespace 'hu.felirat.olvaso'
+              compileSdk 35
               defaultConfig {
-                  applicationId = "com.example.gta6translator"
-                  minSdk = 26
-                  targetSdk = 34
-                  versionCode = 8
-                  versionName = "1.7"
+                  applicationId 'hu.felirat.olvaso'
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
               }
-
-              buildTypes {
-                  release {
-                      isMinifyEnabled = false
-                  }
-              }
-
               compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = "17"
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
               }
           }
 
           dependencies {
-              implementation("androidx.appcompat:appcompat:1.7.0")
-              implementation("androidx.activity:activity-ktx:1.9.3")
-              implementation("androidx.camera:camera-camera2:1.3.4")
-              implementation("androidx.camera:camera-lifecycle:1.3.4")
-              implementation("androidx.camera:camera-view:1.3.4")
-              implementation("com.google.mlkit:text-recognition:16.0.1")
-              implementation("com.google.mlkit:translate:17.0.3")
+              implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.camera:camera-camera2:1.3.4'
+              implementation 'androidx.camera:camera-lifecycle:1.3.4'
+              implementation 'androidx.camera:camera-view:1.3.4'
+              implementation 'com.google.mlkit:text-recognition:16.0.1'
+              implementation 'com.google.mlkit:translate:17.0.3'
           }
-          ENDOFFILE
+          EOF
 
-          cat << 'ENDOFFILE' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.CAMERA" />
-
-              <uses-feature android:name="android.hardware.camera" android:required="true" />
-
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-feature android:name="android.hardware.camera" />
+              <queries>
+                  <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+              </queries>
               <application
-                  android:allowBackup="true"
-                  android:label="@string/app_name"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
-
+                  android:label="Felirat Olvaso"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
                   <activity
                       android:name=".MainActivity"
-                      android:exported="true">
+                      android:exported="true"
+                      android:screenOrientation="landscape">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
               </application>
-
           </manifest>
-          ENDOFFILE
+          EOF
 
-          cat << 'ENDOFFILE' > app/src/main/res/values/strings.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">GTA6 Translator</string>
-          </resources>
-          ENDOFFILE
+          cat > app/src/main/java/hu/felirat/olvaso/FrameView.java <<'EOF'
+          package hu.felirat.olvaso;
 
-          cat << 'ENDOFFILE' > app/src/main/java/com/example/gta6translator/MainActivity.kt
-          package com.example.gta6translator
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
+          import android.view.MotionEvent;
+          import android.view.View;
 
-          import android.Manifest
-          import android.content.Context
-          import android.content.SharedPreferences
-          import android.content.pm.PackageManager
-          import android.graphics.Bitmap
-          import android.graphics.Canvas
-          import android.graphics.Color
-          import android.graphics.ColorMatrix
-          import android.graphics.ColorMatrixColorFilter
-          import android.graphics.Matrix
-          import android.graphics.Paint
-          import android.graphics.Rect
-          import android.os.Bundle
-          import android.os.SystemClock
-          import android.speech.tts.TextToSpeech
-          import android.speech.tts.UtteranceProgressListener
-          import android.speech.tts.Voice
-          import android.util.Size
-          import android.view.Gravity
-          import android.view.View
-          import android.widget.Button
-          import android.widget.FrameLayout
-          import android.widget.LinearLayout
-          import android.widget.ScrollView
-          import android.widget.SeekBar
-          import android.widget.Switch
-          import android.widget.TextView
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.appcompat.app.AlertDialog
-          import androidx.appcompat.app.AppCompatActivity
-          import androidx.camera.core.CameraSelector
-          import androidx.camera.core.ImageAnalysis
-          import androidx.camera.core.Preview
-          import androidx.camera.lifecycle.ProcessCameraProvider
-          import androidx.camera.view.PreviewView
-          import androidx.core.content.ContextCompat
-          import com.google.mlkit.nl.translate.TranslateLanguage
-          import com.google.mlkit.nl.translate.Translation
-          import com.google.mlkit.nl.translate.Translator
-          import com.google.mlkit.nl.translate.TranslatorOptions
-          import com.google.mlkit.vision.common.InputImage
-          import com.google.mlkit.vision.text.Text
-          import com.google.mlkit.vision.text.TextRecognition
-          import com.google.mlkit.vision.text.TextRecognizer
-          import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-          import java.util.Locale
-          import java.util.concurrent.ExecutorService
-          import java.util.concurrent.Executors
-          import kotlin.math.abs
+          public class FrameView extends View {
+              // a keret a kepernyo aranyaban (0..1)
+              final RectF area = new RectF(0.15f, 0.65f, 0.85f, 0.88f);
+              private final Paint paint = new Paint();
+              private float startX, startY;
 
-          data class DialogueLine(
-              val speaker: String,
-              val gender: String,
-              val text: String,
-              var translated: String = ""
-          )
-
-          data class OcrLine(
-              val text: String,
-              val rect: Rect,
-              val confidence: Float
-          )
-
-          class ScanOverlayView(context: Context) : View(context) {
-              var fullScreen = true
-              var roiLeft = 0.02f
-              var roiTop = 0.62f
-              var roiRight = 0.98f
-              var roiBottom = 0.98f
-
-              private val dimPaint = Paint().apply {
-                  color = Color.argb(90, 0, 0, 0)
-                  style = Paint.Style.FILL
-              }
-              private val borderPaint = Paint().apply {
-                  color = Color.YELLOW
-                  style = Paint.Style.STROKE
-                  strokeWidth = 6f
-                  isAntiAlias = true
-              }
-              private val fullBorderPaint = Paint().apply {
-                  color = Color.CYAN
-                  style = Paint.Style.STROKE
-                  strokeWidth = 4f
-                  isAntiAlias = true
+              public FrameView(Context c) {
+                  super(c);
+                  paint.setStyle(Paint.Style.STROKE);
+                  paint.setStrokeWidth(6);
+                  paint.setColor(Color.GREEN);
               }
 
-              override fun onDraw(canvas: Canvas) {
-                  super.onDraw(canvas)
-                  val w = width.toFloat()
-                  val h = height.toFloat()
+              @Override
+              protected void onDraw(Canvas c) {
+                  c.drawRect(area.left * getWidth(), area.top * getHeight(),
+                          area.right * getWidth(), area.bottom * getHeight(), paint);
+              }
 
-                  if (fullScreen) {
-                      canvas.drawRect(2f, 2f, w - 2f, h - 2f, fullBorderPaint)
-                      return
+              @Override
+              public boolean onTouchEvent(MotionEvent e) {
+                  float x = Math.max(0, Math.min(1, e.getX() / getWidth()));
+                  float y = Math.max(0, Math.min(1, e.getY() / getHeight()));
+                  if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                      startX = x;
+                      startY = y;
+                  } else if (Math.abs(x - startX) > 0.05f && Math.abs(y - startY) > 0.03f) {
+                      area.set(Math.min(x, startX), Math.min(y, startY),
+                              Math.max(x, startX), Math.max(y, startY));
+                      invalidate();
                   }
-
-                  val left = roiLeft * w
-                  val top = roiTop * h
-                  val right = roiRight * w
-                  val bottom = roiBottom * h
-
-                  canvas.drawRect(0f, 0f, w, top, dimPaint)
-                  canvas.drawRect(0f, bottom, w, h, dimPaint)
-                  canvas.drawRect(0f, top, left, bottom, dimPaint)
-                  canvas.drawRect(right, top, w, bottom, dimPaint)
-                  canvas.drawRect(left, top, right, bottom, borderPaint)
+                  return true;
               }
           }
+          EOF
 
-          class MainActivity : AppCompatActivity() {
+          cat > app/src/main/java/hu/felirat/olvaso/MainActivity.java <<'EOF'
+          package hu.felirat.olvaso;
 
-              private lateinit var prefs: SharedPreferences
-              private lateinit var previewView: PreviewView
-              private lateinit var overlay: ScanOverlayView
-              private lateinit var output: TextView
-              private lateinit var statusText: TextView
-              private lateinit var tts: TextToSpeech
-              private lateinit var translator: Translator
-              private lateinit var textRecognizer: TextRecognizer
-              private lateinit var cameraExecutor: ExecutorService
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.graphics.Bitmap;
+          import android.graphics.Color;
+          import android.graphics.Matrix;
+          import android.graphics.Rect;
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.util.Size;
+          import android.view.Gravity;
+          import android.view.WindowManager;
+          import android.widget.FrameLayout;
+          import android.widget.SeekBar;
+          import android.widget.TextView;
 
-              private var cameraProvider: ProcessCameraProvider? = null
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.camera.core.Camera;
+          import androidx.camera.core.CameraSelector;
+          import androidx.camera.core.ImageAnalysis;
+          import androidx.camera.core.ImageProxy;
+          import androidx.camera.core.Preview;
+          import androidx.camera.core.UseCaseGroup;
+          import androidx.camera.lifecycle.ProcessCameraProvider;
+          import androidx.camera.view.PreviewView;
+          import androidx.core.content.ContextCompat;
 
-              private var isTtsReady = false
-              private var isProcessing = false
-              private var lastAnalyzeTime = 0L
-              private var lastTranslateTime = 0L
-              private var lastForcedScan = 0L
+          import com.google.common.util.concurrent.ListenableFuture;
+          import com.google.mlkit.nl.translate.TranslateLanguage;
+          import com.google.mlkit.nl.translate.Translation;
+          import com.google.mlkit.nl.translate.Translator;
+          import com.google.mlkit.nl.translate.TranslatorOptions;
+          import com.google.mlkit.vision.common.InputImage;
+          import com.google.mlkit.vision.text.TextRecognition;
+          import com.google.mlkit.vision.text.TextRecognizer;
+          import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
-              private var femaleVoice: Voice? = null
-              private var maleVoice: Voice? = null
+          import java.util.Locale;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
 
-              private var pendingKey = ""
-              private var pendingCount = 0
+          public class MainActivity extends AppCompatActivity {
+              private PreviewView preview;
+              private FrameView frame;
+              private TextView status;
+              private TextToSpeech tts;
+              private Translator translator;
+              private TextRecognizer recognizer;
+              private final ExecutorService worker = Executors.newSingleThreadExecutor();
+              private volatile boolean busy, ready;
+              private String previous = "", spoken = "";
+              private int emptyCount;
 
-              private val lineCache = mutableMapOf<String, Long>()
-              private val translationCache = mutableMapOf<String, String>()
-              private val speakerGenderCache = mutableMapOf<String, String>()
-              private var unknownCounter = 0
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-              private var speechQueue: MutableList<DialogueLine> = mutableListOf()
-              private var speechIndex = 0
-              private var isSpeakingQueue = false
+                  FrameLayout root = new FrameLayout(this);
+                  preview = new PreviewView(this);
+                  frame = new FrameView(this);
+                  status = new TextView(this);
+                  status.setTextColor(Color.WHITE);
+                  status.setBackgroundColor(0xAA000000);
+                  status.setTextSize(16);
+                  status.setText("Forditocsomag letoltese...");
+                  root.addView(preview);
+                  root.addView(frame);
+                  root.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+                  SeekBar zoom = new SeekBar(this);
+                  FrameLayout.LayoutParams zp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+                  zp.setMargins(40, 0, 40, 20);
+                  root.addView(zoom, zp);
+                  setContentView(root);
 
-              private var lastFrameSample: IntArray? = null
-
-              private val permissionLauncher =
-                  registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                      if (result[Manifest.permission.CAMERA] == true) startCamera()
-                      else output.text = "Kamera engedely hianyzik."
-                  }
-
-              private fun prefBool(k: String, d: Boolean) = prefs.getBoolean(k, d)
-              private fun prefInt(k: String, d: Int) = prefs.getInt(k, d)
-              private fun prefFloat(k: String, d: Float) = prefs.getFloat(k, d)
-
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  prefs = getSharedPreferences("gta6settings", MODE_PRIVATE)
-
-                  val root = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      gravity = Gravity.CENTER_HORIZONTAL
-                  }
-
-                  val topRow = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                  }
-                  val btnSettings = Button(this).apply { text = "Beallitasok" }
-                  val btnFull = Button(this).apply { text = "Teljes" }
-                  val btnBottom = Button(this).apply { text = "Also sav" }
-                  val btnMiddle = Button(this).apply { text = "Kozep" }
-                  topRow.addView(btnSettings, LinearLayout.LayoutParams(0, -2, 1.2f))
-                  topRow.addView(btnFull, LinearLayout.LayoutParams(0, -2, 1f))
-                  topRow.addView(btnBottom, LinearLayout.LayoutParams(0, -2, 1f))
-                  topRow.addView(btnMiddle, LinearLayout.LayoutParams(0, -2, 1f))
-                  root.addView(topRow, LinearLayout.LayoutParams(-1, -2))
-
-                  val previewContainer = FrameLayout(this)
-                  previewView = PreviewView(this).apply {
-                      scaleType = PreviewView.ScaleType.FIT_CENTER
-                  }
-                  overlay = ScanOverlayView(this)
-                  previewContainer.addView(previewView, FrameLayout.LayoutParams(-1, -1))
-                  previewContainer.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-                  root.addView(previewContainer, LinearLayout.LayoutParams(-1, 0, 1f))
-
-                  output = TextView(this).apply {
-                      textSize = 16f
-                      maxLines = 3
-                      text = "Kamera indul..."
-                  }
-                  root.addView(output, LinearLayout.LayoutParams(-1, -2))
-
-                  statusText = TextView(this).apply {
-                      textSize = 12f
-                      text = "Teljes kep | 1280x720 | valtozasfigyeles"
-                  }
-                  root.addView(statusText, LinearLayout.LayoutParams(-1, -2))
-
-                  setContentView(root)
-
-                  btnFull.setOnClickListener {
-                      prefs.edit().putBoolean("fullScreen", true).apply()
-                      updateOverlay()
-                  }
-                  btnBottom.setOnClickListener {
-                      prefs.edit()
-                          .putBoolean("fullScreen", false)
-                          .putFloat("roiTop", 0.62f)
-                          .putFloat("roiBottom", 0.98f)
-                          .putFloat("roiLeft", 0.02f)
-                          .putFloat("roiRight", 0.98f)
-                          .apply()
-                      updateOverlay()
-                  }
-                  btnMiddle.setOnClickListener {
-                      prefs.edit()
-                          .putBoolean("fullScreen", false)
-                          .putFloat("roiTop", 0.35f)
-                          .putFloat("roiBottom", 0.70f)
-                          .putFloat("roiLeft", 0.02f)
-                          .putFloat("roiRight", 0.98f)
-                          .apply()
-                      updateOverlay()
-                  }
-                  btnSettings.setOnClickListener { openSettingsDialog() }
-
-                  cameraExecutor = Executors.newSingleThreadExecutor()
-                  textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-
-                  translator = Translation.getClient(
-                      TranslatorOptions.Builder()
+                  recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                  translator = Translation.getClient(new TranslatorOptions.Builder()
                           .setSourceLanguage(TranslateLanguage.ENGLISH)
                           .setTargetLanguage(TranslateLanguage.HUNGARIAN)
-                          .build()
-                  )
+                          .build());
                   translator.downloadModelIfNeeded()
-
-                  tts = TextToSpeech(this) { status ->
-                      if (status == TextToSpeech.SUCCESS) {
-                          tts.language = Locale("hu", "HU")
-                          val voices = tts.voices?.filter {
-                              it.locale.language.lowercase().startsWith("hu")
-                          } ?: emptyList()
-
-                          for (v in voices) {
-                              val n = v.name.lowercase()
-                              if (femaleVoice == null &&
-                                  (n.contains("female") || n.contains("woman") || n.contains("no") || n.contains("nő") || v.features.contains("female"))
-                              ) {
-                                  femaleVoice = v
-                              }
-                              if (maleVoice == null &&
-                                  (n.contains("male") || n.contains("man") || n.contains("ferfi") || n.contains("férfi") || v.features.contains("male"))
-                              ) {
-                                  maleVoice = v
-                              }
-                          }
-
-                          tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                              override fun onStart(utteranceId: String?) {}
-
-                              override fun onDone(utteranceId: String?) {
-                                  runOnUiThread {
-                                      speechIndex++
-                                      speakNextInQueue()
-                                  }
-                              }
-
-                              @Deprecated("Deprecated in Java")
-                              override fun onError(utteranceId: String?) {
-                                  runOnUiThread {
-                                      speechIndex++
-                                      speakNextInQueue()
-                                  }
-                              }
+                          .addOnSuccessListener(v -> {
+                              ready = true;
+                              status.setText("Kesz. Rajzold a keretet a feliratra.");
                           })
-
-                          isTtsReady = true
-                      }
-                  }
-
-                  updateOverlay()
-
-                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
-                      PackageManager.PERMISSION_GRANTED
-                  ) {
-                      startCamera()
-                  } else {
-                      permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
-                  }
-              }
-
-              private fun updateOverlay() {
-                  val full = prefBool("fullScreen", true)
-                  overlay.fullScreen = full
-                  overlay.roiLeft = prefFloat("roiLeft", 0f)
-                  overlay.roiTop = prefFloat("roiTop", 0f)
-                  overlay.roiRight = prefFloat("roiRight", 1f)
-                  overlay.roiBottom = prefFloat("roiBottom", 1f)
-                  overlay.invalidate()
-
-                  val resLabel = when (prefInt("resMode", 1)) {
-                      0 -> "960x540"
-                      1 -> "1280x720"
-                      else -> "1920x1080"
-                  }
-                  val modeLabel = if (full) "Teljes kep" else "Sav"
-                  val diffLabel = if (prefBool("frameDiff", true)) "valtozasfigyeles" else "folyamatos OCR"
-                  statusText.text = "$modeLabel | $resLabel | $diffLabel | ${prefInt("intervalMs", 120)} ms"
-              }
-
-              private fun openSettingsDialog() {
-                  val scroll = ScrollView(this)
-                  val panel = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      setPadding(32, 16, 32, 16)
-                  }
-
-                  fun addSwitch(title: String, key: String, def: Boolean) {
-                      val sw = Switch(this).apply {
-                          text = title
-                          isChecked = prefBool(key, def)
-                          tag = key
-                      }
-                      panel.addView(sw)
-                  }
-
-                  fun addSeek(title: String, key: String, min: Int, max: Int, def: Int, suffix: String = "") {
-                      val label = TextView(this).apply {
-                          text = "$title: ${prefInt(key, def)}$suffix"
-                          textSize = 13f
-                      }
-                      val sb = SeekBar(this).apply {
-                          this.max = max - min
-                          progress = prefInt(key, def) - min
-                          tag = key
-                      }
-                      sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                          override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                              label.text = "$title: ${progress + min}$suffix"
-                          }
-                          override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                          override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                      })
-                      panel.addView(label)
-                      panel.addView(sb)
-                  }
-
-                  addSwitch("Teljes kép elemzése", "fullScreen", true)
-                  addSwitch("Számok/szimbólumok szűrése", "ignoreNumbers", true)
-                  addSwitch("Változásdetektálás (gyorsítás)", "frameDiff", true)
-                  addSwitch("Automatikus felolvasás", "autoSpeak", true)
-                  addSwitch("Megszakító mód (azonnali olvasás)", "interruptMode", true)
-
-                  val resLabel = TextView(this).apply {
-                      text = "Felbontás: " + when (prefInt("resMode", 1)) {
-                          0 -> "960x540 (gyors)"
-                          1 -> "1280x720 (ajánlott)"
-                          else -> "1920x1080 (éles)"
-                      }
-                      textSize = 13f
-                  }
-                  val resSeek = SeekBar(this).apply {
-                      max = 2
-                      progress = prefInt("resMode", 1)
-                  }
-                  resSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                      override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                          resLabel.text = "Felbontás: " + when (progress) {
-                              0 -> "960x540 (gyors)"
-                              1 -> "1280x720 (ajánlott)"
-                              else -> "1920x1080 (éles)"
-                          }
-                      }
-                      override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                      override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                  })
-                  panel.addView(resLabel)
-                  panel.addView(resSeek)
-
-                  val contrastLabel = TextView(this).apply {
-                      text = "Kontraszt: " + when (prefInt("contrast", 1)) {
-                          0 -> "nincs"
-                          1 -> "enyhe"
-                          else -> "erős"
-                      }
-                      textSize = 13f
-                  }
-                  val contrastSeek = SeekBar(this).apply {
-                      max = 2
-                      progress = prefInt("contrast", 1)
-                  }
-                  contrastSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                      override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                          contrastLabel.text = "Kontraszt: " + when (progress) {
-                              0 -> "nincs"
-                              1 -> "enyhe"
-                              else -> "erős"
-                          }
-                      }
-                      override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                      override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-                  })
-                  panel.addView(contrastLabel)
-                  panel.addView(contrastSeek)
-
-                  addSeek("Képkocka idő", "intervalMs", 80, 500, 120, " ms")
-                  addSeek("Stabilizálás", "stabilityFrames", 1, 5, 2, " képkocka")
-                  addSeek("Ismétlés tiltása", "cooldownMs", 0, 15000, 5000, " ms")
-                  addSeek("Beszédsebesség", "ttsRateX100", 80, 200, 115, " /100")
-
-                  val roiTitle = TextView(this).apply {
-                      text = "Sáv (ha nem teljes kép):"
-                      textSize = 13f
-                  }
-                  panel.addView(roiTitle)
-                  addSeek("Felső", "roiTopPct", 0, 100, 0, "%")
-                  addSeek("Alsó", "roiBottomPct", 0, 100, 100, "%")
-                  addSeek("Bal", "roiLeftPct", 0, 100, 0, "%")
-                  addSeek("Jobb", "roiRightPct", 0, 100, 100, "%")
-
-                  scroll.addView(panel)
-
-                  AlertDialog.Builder(this)
-                      .setTitle("Beállítások")
-                      .setView(scroll)
-                      .setPositiveButton("Mentés") { _, _ ->
-                          val edit = prefs.edit()
-                          for (i in 0 until panel.childCount) {
-                              val v = panel.getChildAt(i)
-                              if (v is Switch) {
-                                  val key = v.tag as? String
-                                  if (key != null) edit.putBoolean(key, v.isChecked)
-                              }
-                          }
-                          fun saveSeekFromTag(tag: String, min: Int, key: String) {
-                              for (i in 0 until panel.childCount) {
-                                  val v = panel.getChildAt(i)
-                                  if (v is SeekBar && v.tag == tag) {
-                                      edit.putInt(key, v.progress + min)
-                                  }
-                              }
-                          }
-                          edit.putInt("resMode", resSeek.progress)
-                          edit.putInt("contrast", contrastSeek.progress)
-                          saveSeekFromTag("intervalMs", 80, "intervalMs")
-                          saveSeekFromTag("stabilityFrames", 1, "stabilityFrames")
-                          saveSeekFromTag("cooldownMs", 0, "cooldownMs")
-                          saveSeekFromTag("ttsRateX100", 80, "ttsRateX100")
-
-                          var top = prefFloat("roiTop", 0f)
-                          var bottom = prefFloat("roiBottom", 1f)
-                          var left = prefFloat("roiLeft", 0f)
-                          var right = prefFloat("roiRight", 1f)
-                          for (i in 0 until panel.childCount) {
-                              val v = panel.getChildAt(i)
-                              if (v is SeekBar) {
-                                  when (v.tag as? String) {
-                                      "roiTopPct" -> top = v.progress / 100f
-                                      "roiBottomPct" -> bottom = v.progress / 100f
-                                      "roiLeftPct" -> left = v.progress / 100f
-                                      "roiRightPct" -> right = v.progress / 100f
-                                  }
-                              }
-                          }
-                          if (bottom < top + 0.05f) bottom = (top + 0.05f).coerceAtMost(1f)
-                          if (right < left + 0.05f) right = (left + 0.05f).coerceAtMost(1f)
-                          edit.putFloat("roiTop", top)
-                          edit.putFloat("roiBottom", bottom)
-                          edit.putFloat("roiLeft", left)
-                          edit.putFloat("roiRight", right)
-                          edit.apply()
-
-                          updateOverlay()
-                          rebindCamera()
-                      }
-                      .setNegativeButton("Mégse", null)
-                      .show()
-              }
-
-              private fun rebindCamera() {
-                  cameraProvider?.unbindAll()
-                  startCamera()
-              }
-
-              private fun selectedResolution(): Size {
-                  return when (prefInt("resMode", 1)) {
-                      0 -> Size(960, 540)
-                      1 -> Size(1280, 720)
-                      else -> Size(1920, 1080)
-                  }
-              }
-
-              private fun startCamera() {
-                  val future = ProcessCameraProvider.getInstance(this)
-
-                  future.addListener({
-                      val provider = future.get()
-                      cameraProvider = provider
-
-                      val preview = Preview.Builder().build().also {
-                          it.setSurfaceProvider(previewView.surfaceProvider)
-                      }
-
-                      val analysis = ImageAnalysis.Builder()
-                          .setTargetResolution(selectedResolution())
-                          .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                          .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                          .build()
-
-                      analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                          val now = SystemClock.elapsedRealtime()
-                          val interval = prefInt("intervalMs", 120).toLong()
-
-                          if (isProcessing || now - lastAnalyzeTime < interval) {
-                              imageProxy.close()
-                              return@setAnalyzer
-                          }
-
-                          isProcessing = true
-                          lastAnalyzeTime = now
-
-                          try {
-                              val raw = Bitmap.createBitmap(
-                                  imageProxy.width,
-                                  imageProxy.height,
-                                  Bitmap.Config.ARGB_8888
-                              )
-                              imageProxy.planes[0].buffer.rewind()
-                              raw.copyPixelsFromBuffer(imageProxy.planes[0].buffer)
-
-                              val rotated = rotateBitmap(raw, imageProxy.imageInfo.rotationDegrees)
-
-                              val useDiff = prefBool("frameDiff", true)
-                              if (useDiff && !isSignificantChange(rotated) && now - lastForcedScan < 1200) {
-                                  isProcessing = false
-                                  imageProxy.close()
-                                  if (rotated !== raw) safeRecycle(rotated)
-                                  safeRecycle(raw)
-                                  return@setAnalyzer
-                              }
-                              lastForcedScan = now
-
-                              val cropped = if (prefBool("fullScreen", true)) {
-                                  rotated
-                              } else {
-                                  cropToRoi(rotated)
-                              }
-
-                              val enhanced = if (prefInt("contrast", 1) == 0) {
-                                  cropped
-                              } else {
-                                  enhanceForOcr(cropped)
-                              }
-
-                              val image = InputImage.fromBitmap(enhanced, 0)
-
-                              textRecognizer.process(image)
-                                  .addOnSuccessListener { result ->
-                                      val lines = parseLinesFromResult(result)
-                                      if (lines.isNotEmpty()) {
-                                          handleLines(lines)
-                                      }
-                                  }
-                                  .addOnCompleteListener {
-                                      isProcessing = false
-                                      imageProxy.close()
-                                      if (enhanced !== cropped) safeRecycle(enhanced)
-                                      if (cropped !== rotated) safeRecycle(cropped)
-                                      if (rotated !== raw) safeRecycle(rotated)
-                                      safeRecycle(raw)
-                                  }
-                          } catch (e: Exception) {
-                              isProcessing = false
-                              imageProxy.close()
-                          }
-                      }
-
-                      provider.unbindAll()
-                      provider.bindToLifecycle(
-                          this,
-                          CameraSelector.DEFAULT_BACK_CAMERA,
-                          preview,
-                          analysis
-                      )
-                  }, ContextCompat.getMainExecutor(this))
-              }
-
-              private fun safeRecycle(b: Bitmap?) {
-                  if (b != null && !b.isRecycled) {
-                      try { b.recycle() } catch (_: Exception) {}
-                  }
-              }
-
-              private fun isSignificantChange(src: Bitmap): Boolean {
-                  val small = Bitmap.createScaledBitmap(src, 32, 18, true)
-                  val pixels = IntArray(32 * 18)
-                  small.getPixels(pixels, 0, 32, 0, 0, 32, 18)
-                  if (small !== src) safeRecycle(small)
-
-                  val sample = IntArray(pixels.size) { i ->
-                      val c = pixels[i]
-                      val r = (c shr 16) and 0xFF
-                      val g = (c shr 8) and 0xFF
-                      val b = c and 0xFF
-                      (r + g + b) / 3
-                  }
-
-                  val prev = lastFrameSample
-                  lastFrameSample = sample
-                  if (prev == null || prev.size != sample.size) return true
-
-                  var sum = 0L
-                  for (i in sample.indices) {
-                      sum += abs(sample[i] - prev[i])
-                  }
-                  val meanDiff = sum.toFloat() / sample.size
-                  return meanDiff > 3.0f
-              }
-
-              private fun rotateBitmap(src: Bitmap, degrees: Int): Bitmap {
-                  if (degrees == 0) return src
-                  val matrix = Matrix()
-                  matrix.postRotate(degrees.toFloat())
-                  return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-              }
-
-              private fun cropToRoi(src: Bitmap): Bitmap {
-                  val left = (prefFloat("roiLeft", 0f) * src.width).toInt().coerceIn(0, src.width - 1)
-                  val top = (prefFloat("roiTop", 0f) * src.height).toInt().coerceIn(0, src.height - 1)
-                  val right = (prefFloat("roiRight", 1f) * src.width).toInt().coerceIn(left + 1, src.width)
-                  val bottom = (prefFloat("roiBottom", 1f) * src.height).toInt().coerceIn(top + 1, src.height)
-                  return Bitmap.createBitmap(src, left, top, right - left, bottom - top)
-              }
-
-              private fun enhanceForOcr(src: Bitmap): Bitmap {
-                  val level = prefInt("contrast", 1)
-                  if (level == 0) return src
-
-                  val contrast = if (level == 1) 1.35f else 1.8f
-                  val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-                  val canvas = Canvas(out)
-                  val paint = Paint()
-                  val cm = ColorMatrix()
-                  cm.setSaturation(0f)
-
-                  val translate = (-0.5f * contrast + 0.5f) * 255f
-                  val contrastMatrix = ColorMatrix(
-                      floatArrayOf(
-                          contrast, 0f, 0f, 0f, translate,
-                          0f, contrast, 0f, 0f, translate,
-                          0f, 0f, contrast, 0f, translate,
-                          0f, 0f, 0f, 1f, 0f
-                      )
-                  )
-                  cm.postConcat(contrastMatrix)
-                  paint.colorFilter = ColorMatrixColorFilter(cm)
-                  canvas.drawBitmap(src, 0f, 0f, paint)
-                  return out
-              }
-
-              private fun parseLinesFromResult(result: Text): List<DialogueLine> {
-                  val ignoreNumbers = prefBool("ignoreNumbers", true)
-                  val ocrLines = mutableListOf<OcrLine>()
-
-                  for (block in result.textBlocks) {
-                      for (line in block.lines) {
-                          val text = line.text.trim()
-                          if (text.isEmpty()) continue
-
-                          val elemConfs = mutableListOf<Float>()
-                          for (el in line.elements) {
-                              val c = el.confidence
-                              if (c != null) elemConfs.add(c)
-                          }
-                          val conf: Float = if (elemConfs.isEmpty()) 1f else elemConfs.average().toFloat()
-                          if (conf < 0.35f) continue
-                          val rect = line.boundingBox ?: continue
-
-                          val letterCount = text.count { it.isLetter() }
-                          if (ignoreNumbers) {
-                              if (letterCount < 2) continue
-                          } else {
-                              if (text.length < 2) continue
-                          }
-
-                          ocrLines.add(OcrLine(text, rect, conf))
-                      }
-                  }
-
-                  if (ocrLines.isEmpty()) return emptyList()
-
-                  ocrLines.sortWith(compareBy<OcrLine> { it.rect.top }.thenBy { it.rect.left })
-
-                  val merged = mutableListOf<OcrLine>()
-                  val nameStartRegex = Regex("^[A-ZÁÉÍÓÖŐÚÜŰ][A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű ._-]{1,15}\\s*:")
-                  for (cur in ocrLines) {
-                      if (merged.isNotEmpty()) {
-                          val last = merged.last()
-                          val lineHeight = last.rect.height().coerceAtLeast(10)
-                          val gap = cur.rect.top - last.rect.bottom
-                          val aligned = cur.rect.left >= last.rect.left - lineHeight &&
-                              cur.rect.left <= last.rect.left + lineHeight * 2
-
-                          if (gap <= lineHeight && aligned && !nameStartRegex.containsMatchIn(cur.text)) {
-                              val combinedText = (last.text + " " + cur.text).replace(Regex("\\s+"), " ").trim()
-                              val combinedRect = Rect(
-                                  minOf(last.rect.left, cur.rect.left),
-                                  minOf(last.rect.top, cur.rect.top),
-                                  maxOf(last.rect.right, cur.rect.right),
-                                  maxOf(last.rect.bottom, cur.rect.bottom)
-                              )
-                              merged[merged.size - 1] = OcrLine(
-                                  combinedText,
-                                  combinedRect,
-                                  minOf(last.confidence, cur.confidence)
-                              )
-                              continue
-                          }
-                      }
-                      merged.add(cur)
-                  }
-
-                  val resultLines = mutableListOf<DialogueLine>()
-                  val colonRegex = Regex("^([A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű][A-Za-z0-9ÁÉÍÓÖŐÚÜŰáéíóöőúüű ._-]{0,16})\\s*:\\s*(.+)$")
-
-                  for (item in merged) {
-                      val cleaned = item.text.replace(Regex("\\s+"), " ").trim()
-                      if (cleaned.isEmpty()) continue
-
-                      val multiSplit = Regex("(?=(?:[A-Z][A-Za-z0-9 ._-]{1,15}:))").split(cleaned)
-                      val segments = if (multiSplit.size > 1) multiSplit.filter { it.trim().isNotEmpty() } else listOf(cleaned)
-
-                      for (seg in segments) {
-                          val s = seg.trim()
-                          val match = colonRegex.matchEntire(s)
-                          if (match != null) {
-                              val speaker = match.groupValues[1].trim()
-                              val text = match.groupValues[2].trim()
-                              if (text.length >= 2 && text.any { it.isLetter() }) {
-                                  resultLines.add(DialogueLine(speaker, resolveGender(speaker), text))
-                              }
-                          } else {
-                              if (s.length >= 2 && s.any { it.isLetter() }) {
-                                  val gender = if (unknownCounter % 2 == 0) "male" else "female"
-                                  unknownCounter++
-                                  resultLines.add(DialogueLine("", gender, s))
-                              }
-                          }
-                      }
-                  }
-
-                  return resultLines
-              }
-
-              private fun resolveGender(speaker: String): String {
-                  if (speaker.isBlank()) return "male"
-                  val key = speaker.lowercase(Locale.ROOT)
-                  speakerGenderCache[key]?.let { return it }
-
-                  val femaleKeywords = listOf(
-                      "lucia", "luchia", "lucy", "woman", "girl", "lady", "madam", "miss", "mrs", "ms",
-                      "she", "her", "nő", "lány", "asszony", "anna", "maria", "sara", "sarah", "emma",
-                      "mia", "clara", "sofia", "elena", "laura", "kate", "mary", "nina", "lisa", "rosa"
-                  )
-                  val maleKeywords = listOf(
-                      "jason", "man", "boy", "guy", "sir", "mr", "he", "him", "férfi", "fiú", "úr",
-                      "john", "jack", "michael", "david", "james", "robert", "tom", "sam", "max",
-                      "leo", "carl", "frank", "marco", "luis", "victor", "daniel", "mike", "chris"
-                  )
-
-                  val gender = when {
-                      femaleKeywords.any { key.contains(it) } -> "female"
-                      maleKeywords.any { key.contains(it) } -> "male"
-                      key.endsWith("a") || key.endsWith("e") || key.endsWith("i") -> "female"
-                      else -> if (unknownCounter % 2 == 0) "male" else "female"
-                  }
-
-                  if (!femaleKeywords.any { key.contains(it) } && !maleKeywords.any { key.contains(it) }) {
-                      unknownCounter++
-                  }
-                  speakerGenderCache[key] = gender
-                  return gender
-              }
-
-              private fun lineKey(line: DialogueLine): String {
-                  return "${line.speaker.lowercase(Locale.ROOT)}|${line.text.lowercase(Locale.ROOT)}"
-              }
-
-              private fun handleLines(lines: List<DialogueLine>) {
-                  val screenKey = lines.joinToString("||") { lineKey(it) }
-
-                  if (screenKey == pendingKey) {
-                      pendingCount++
-                  } else {
-                      pendingKey = screenKey
-                      pendingCount = 1
-                  }
-
-                  val stability = prefInt("stabilityFrames", 2)
-                  if (pendingCount < stability) return
-
-                  val now = SystemClock.elapsedRealtime()
-                  val cooldown = prefInt("cooldownMs", 5000).toLong()
-
-                  val freshLines = lines.filter { line ->
-                      val k = lineKey(line)
-                      val last = lineCache[k] ?: 0L
-                      now - last >= cooldown
-                  }
-
-                  if (freshLines.isEmpty()) return
-
-                  if (now - lastTranslateTime < 150) return
-                  lastTranslateTime = now
-
-                  for (line in freshLines) {
-                      lineCache[lineKey(line)] = now
-                  }
-
-                  translateAll(freshLines, 0) {
-                      runOnUiThread {
-                          val display = it.joinToString("\n") { line ->
-                              val prefix = if (line.speaker.isNotEmpty()) {
-                                  "${line.speaker} (${if (line.gender == "female") "női" else "férfi"}): "
-                              } else ""
-                              "$prefix${line.translated}"
-                          }
-                          output.text = display
-                          if (prefBool("autoSpeak", true)) {
-                              startSpeaking(it)
-                          }
-                      }
-                  }
-              }
-
-              private fun translateAll(
-                  lines: List<DialogueLine>,
-                  index: Int,
-                  onDone: (List<DialogueLine>) -> Unit
-              ) {
-                  if (index >= lines.size) {
-                      onDone(lines)
-                      return
-                  }
-
-                  val line = lines[index]
-                  val cacheKey = line.text.lowercase(Locale.ROOT)
-                  translationCache[cacheKey]?.let { cached ->
-                      line.translated = cached
-                      translateAll(lines, index + 1, onDone)
-                      return
-                  }
-
-                  translator.translate(line.text)
-                      .addOnSuccessListener { translated ->
-                          line.translated = translated
-                          translationCache[cacheKey] = translated
-                      }
-                      .addOnFailureListener {
-                          line.translated = line.text
-                      }
-                      .addOnCompleteListener {
-                          translateAll(lines, index + 1, onDone)
-                      }
-              }
-
-              private fun startSpeaking(lines: List<DialogueLine>) {
-                  if (!isTtsReady) return
-
-                  if (prefBool("interruptMode", true)) {
-                      speechQueue = lines.toMutableList()
-                      speechIndex = 0
-                      isSpeakingQueue = true
-                      tts.stop()
-                      speakNextInQueue()
-                  } else {
-                      speechQueue.addAll(lines)
-                      if (!isSpeakingQueue) {
-                          isSpeakingQueue = true
-                          speechIndex = 0
-                          speakNextInQueue()
-                      }
-                  }
-              }
-
-              private fun speakNextInQueue() {
-                  if (!isTtsReady) return
-                  if (speechIndex >= speechQueue.size) {
-                      isSpeakingQueue = false
-                      speechQueue.clear()
-                      speechIndex = 0
-                      return
-                  }
-
-                  val line = speechQueue[speechIndex]
-                  val toSpeak = line.translated.trim()
-                  if (toSpeak.isEmpty()) {
-                      speechIndex++
-                      speakNextInQueue()
-                      return
-                  }
-
-                  try {
-                      if (line.gender == "female") {
-                          femaleVoice?.let { tts.voice = it }
-                          tts.setPitch(1.25f)
+                          .addOnFailureListener(e -> status.setText(
+                                  "Letoltesi hiba, kapcsold be a netet es inditsd ujra: " + e.getMessage()));
+
+                  tts = new TextToSpeech(this, result -> {
+                      if (result != TextToSpeech.SUCCESS
+                              || tts.setLanguage(new Locale("hu", "HU")) < TextToSpeech.LANG_AVAILABLE) {
+                          status.setText("Nincs magyar beszedhang. Telepitsd: Beallitasok > Szovegfelolvasas.");
                       } else {
-                          maleVoice?.let { tts.voice = it }
-                          tts.setPitch(0.75f)
+                          tts.setSpeechRate(1.2f);
                       }
-                      val rate = prefInt("ttsRateX100", 115) / 100f
-                      tts.setSpeechRate(rate)
-                  } catch (_: Exception) {
-                  }
+                  });
 
-                  val utteranceId = "gta6-${SystemClock.elapsedRealtime()}-$speechIndex"
-                  tts.speak(toSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                          == PackageManager.PERMISSION_GRANTED) {
+                      startCamera(zoom);
+                  } else {
+                      registerForActivityResult(
+                              new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                              ok -> {
+                                  if (ok) startCamera(zoom);
+                                  else status.setText("Kamera engedely szukseges.");
+                              }).launch(Manifest.permission.CAMERA);
+                  }
               }
 
-              override fun onDestroy() {
-                  super.onDestroy()
-                  cameraExecutor.shutdown()
-                  textRecognizer.close()
-                  translator.close()
-                  if (::tts.isInitialized) {
-                      tts.stop()
-                      tts.shutdown()
+              private void startCamera(SeekBar zoom) {
+                  ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
+                  future.addListener(() -> preview.post(() -> {
+                      try {
+                          ProcessCameraProvider provider = future.get();
+                          Preview p = new Preview.Builder().build();
+                          p.setSurfaceProvider(preview.getSurfaceProvider());
+                          ImageAnalysis analysis = new ImageAnalysis.Builder()
+                                  .setTargetResolution(new Size(1920, 1080))
+                                  .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                  .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                                  .build();
+                          analysis.setAnalyzer(worker, this::analyze);
+                          UseCaseGroup group = new UseCaseGroup.Builder()
+                                  .setViewPort(preview.getViewPort())
+                                  .addUseCase(p)
+                                  .addUseCase(analysis)
+                                  .build();
+                          provider.unbindAll();
+                          Camera camera = provider.bindToLifecycle(
+                                  this, CameraSelector.DEFAULT_BACK_CAMERA, group);
+                          zoom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                              public void onProgressChanged(SeekBar s, int value, boolean user) {
+                                  camera.getCameraControl().setLinearZoom(value / 100f);
+                              }
+                              public void onStartTrackingTouch(SeekBar s) { }
+                              public void onStopTrackingTouch(SeekBar s) { }
+                          });
+                      } catch (Exception e) {
+                          status.setText("Kamera hiba: " + e.getMessage());
+                      }
+                  }), ContextCompat.getMainExecutor(this));
+              }
+
+              private void analyze(ImageProxy image) {
+                  if (busy || !ready) {
+                      image.close();
+                      return;
                   }
+                  busy = true;
+                  Bitmap crop;
+                  try {
+                      Rect r = image.getCropRect();
+                      Matrix m = new Matrix();
+                      m.postRotate(image.getImageInfo().getRotationDegrees());
+                      Bitmap visible = Bitmap.createBitmap(image.toBitmap(),
+                              r.left, r.top, r.width(), r.height(), m, true);
+                      int x = (int) (frame.area.left * visible.getWidth());
+                      int y = (int) (frame.area.top * visible.getHeight());
+                      int w = Math.max(32, (int) (frame.area.width() * visible.getWidth()));
+                      int h = Math.max(32, (int) (frame.area.height() * visible.getHeight()));
+                      crop = Bitmap.createBitmap(visible, x, y,
+                              Math.min(w, visible.getWidth() - x), Math.min(h, visible.getHeight() - y));
+                  } catch (Exception e) {
+                      busy = false;
+                      return;
+                  } finally {
+                      image.close();
+                  }
+                  recognizer.process(InputImage.fromBitmap(crop, 0))
+                          .addOnSuccessListener(t -> handle(t.getText()))
+                          .addOnCompleteListener(t -> busy = false);
+              }
+
+              // csak akkor olvas fel, ha ket egymas utani kepen ugyanaz a szoveg
+              private void handle(String raw) {
+                  String text = raw.replace('\n', ' ').trim();
+                  if (text.length() < 3) {
+                      if (++emptyCount >= 3) spoken = "";
+                      return;
+                  }
+                  emptyCount = 0;
+                  boolean stable = similar(text, previous);
+                  previous = text;
+                  if (!stable || similar(text, spoken)) return;
+                  spoken = text;
+                  // a beszelo nevet nem olvassa fel
+                  String line = text.replaceFirst("^[A-Z][A-Za-z .']{0,20}:\\s*", "");
+                  translator.translate(line).addOnSuccessListener(hu -> {
+                      status.setText(hu);
+                      tts.speak(hu, TextToSpeech.QUEUE_FLUSH, null, "sor");
+                  });
+              }
+
+              // Levenshtein-tavolsag: a kis OCR hibak nem szamitanak uj mondatnak
+              private static boolean similar(String a, String b) {
+                  if (a.isEmpty() || b.isEmpty()) return false;
+                  int[] row = new int[b.length() + 1];
+                  for (int j = 0; j <= b.length(); j++) row[j] = j;
+                  for (int i = 1; i <= a.length(); i++) {
+                      int diagonal = row[0];
+                      row[0] = i;
+                      for (int j = 1; j <= b.length(); j++) {
+                          int above = row[j];
+                          int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                          row[j] = Math.min(Math.min(row[j] + 1, row[j - 1] + 1), diagonal + cost);
+                          diagonal = above;
+                      }
+                  }
+                  return row[b.length()] <= Math.max(a.length(), b.length()) * 0.15;
+              }
+
+              @Override
+              protected void onDestroy() {
+                  super.onDestroy();
+                  if (tts != null) tts.shutdown();
+                  translator.close();
+                  recognizer.close();
+                  worker.shutdown();
               }
           }
-          ENDOFFILE
+          EOF
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: APK forditasa
+        run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: FeliratOlvaso-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
